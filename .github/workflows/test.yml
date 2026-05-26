@@ -1,0 +1,84 @@
+name: QA Automation Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Cancel in-progress runs on the same branch/PR
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ──────────────────────────────────────────────────────────
+  # Job 1: API Integration Tests (Jest + Supertest)
+  # ──────────────────────────────────────────────────────────
+  api-integration-tests:
+    name: 🧪 API Integration Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run API Integration Tests
+        run: npm run test:api:verbose
+        env:
+          # Point tests at the live deployed API
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          # Credentials for test users
+          TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
+          TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+          TEST_ADMIN_EMAIL: ${{ secrets.TEST_ADMIN_EMAIL }}
+          TEST_ADMIN_PASSWORD: ${{ secrets.TEST_ADMIN_PASSWORD }}
+          TEST_SELLER_EMAIL: ${{ secrets.TEST_SELLER_EMAIL }}
+          TEST_SELLER_PASSWORD: ${{ secrets.TEST_SELLER_PASSWORD }}
+          # JWT secret (must match backend)
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jest-test-results
+          path: coverage/
+          retention-days: 30
+
+  # ──────────────────────────────────────────────────────────
+  # Job 2: k6 Load Test (runs only on push to main)
+  # ──────────────────────────────────────────────────────────
+  load-test:
+    name: 🚀 k6 Load Test
+    runs-on: ubuntu-latest
+    # Only run load tests on direct push to main, not on PRs
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Run after API tests pass
+    needs: api-integration-tests
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install k6
+        run: |
+          sudo gpg -k
+          sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg \
+            --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" \
+            | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update
+          sudo apt-get install k6
+
+      - name: Run k6 Load Test
+        run: k6 run -e API_BASE_URL=${{ secrets.API_BASE_URL }} performance-tests/load-test.js

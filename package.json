@@ -1,0 +1,22 @@
+{
+  "name": "salty-qa-automation",
+  "version": "1.0.0",
+  "description": "Automated QA Test Suite (API Integration & Load Testing) for the SALTY E-Commerce Platform",
+  "author": "Lepidocodie",
+  "license": "ISC",
+  "type": "commonjs",
+  "scripts": {
+    "test:api": "jest --testMatch='**/api-tests/**/*.test.js' --forceExit",
+    "test:api:verbose": "jest --testMatch='**/api-tests/**/*.test.js' --verbose --forceExit",
+    "test:api:coverage": "jest --testMatch='**/api-tests/**/*.test.js' --coverage --forceExit",
+    "test:load": "k6 run performance-tests/load-test.js",
+    "test:load:cloud": "k6 run -e API_BASE_URL=$API_BASE_URL performance-tests/load-test.js",
+    "test:all": "npm run test:api"
+  },
+  "devDependencies": {
+    "dotenv": "^16.4.5",
+    "jest": "^29.7.0",
+    "jsonwebtoken": "^9.0.2",
+    "supertest": "^6.3.4"
+  }
+}
